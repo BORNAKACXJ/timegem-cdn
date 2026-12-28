@@ -7,6 +7,11 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
     // ─── Copy ─────────────────────────────────────────────────────────────────
     // Every visible text lives here. Use \n inside a text for a line break.
     // {placeholders} are filled in by the code, so keep them as they are.
+    //
+    // These are the defaults. A venue can replace any of them in its dashboard
+    // (Settings > Texts); those are stored in vp__venue.widget_texts and laid
+    // over this object by applyVenueTexts(). When you add, rename or remove a
+    // key here, do the same in dashboard_venues/src/lib/widget-texts.ts.
     var TEXT = {
         // Nav button
         navCtaLoggedIn: 'Your profile',
@@ -37,6 +42,11 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
         connectApple: 'Connect met Apple Music',
         connectUnavailable: 'No venue is configured for this page, so connecting is unavailable.',
 
+        // Profile pages, visitor not connected: a card with a button that opens the connect dialog
+        signedOutTitle: 'Jouw persoonlijke concerttips',
+        signedOutText: 'Koppel je Spotify of Apple Music en ontdek welke shows bij jouw muzieksmaak passen.',
+        signedOutButton: 'Ontdek jouw must-sees',
+
         // Profile (dialog and profile page)
         profileDialogTitle: 'Your profile',
         profileName: 'Jouw profiel',
@@ -58,7 +68,6 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
         gemsUpdating: 'Updating your gems…',
         gemsError: 'We could not load your gems right now.',
         gemsEmpty: 'No matches coming up yet \u2014 check back when new shows go on sale.',
-        gemsSignedOut: 'Connect to see which shows match your taste this month.',
         gemsTopTab: 'Upcoming must-sees',
         monthsLabel: 'Months with matches',
         monthPrev: 'Vorige',
@@ -103,7 +112,6 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
 
         // Settings
         settingsTitle: 'My settings',
-        settingsSignedOut: 'Connect a music account to see your profile and recommendations on this device.',
         settingsConnected:
             'Je aanbevelingen zijn gekoppeld aan {name} via Spotify. ' +
             'De koppeling is alleen actief in deze browser op dit apparaat. ' +
@@ -153,6 +161,118 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
     function setText(el, text) {
         el.textContent = '';
         appendText(el, text);
+    }
+
+    // ─── Venue copy ───────────────────────────────────────────────────────────
+    // widget_texts on the venue is a flat object of overrides: { key: text },
+    // with the match headlines as 'match.direct', 'match.heavy', and so on.
+    // An empty or unknown entry is ignored, so the default stays.
+
+    var VENUE_TEXTS_PREFIX = 'timegem_ven_texts_v1:';
+    var VENUE_TEXT_MAX_LENGTH = 2000;
+
+    /** Flat copy of the defaults: { navCtaLoggedIn: '…', 'match.direct': '…' }. */
+    var DEFAULT_TEXT = (function () {
+        var flat = {};
+        Object.keys(TEXT).forEach(function (key) {
+            if (typeof TEXT[key] === 'string') {
+                flat[key] = TEXT[key];
+                return;
+            }
+            Object.keys(TEXT[key]).forEach(function (sub) {
+                flat[key + '.' + sub] = TEXT[key][sub];
+            });
+        });
+        return flat;
+    })();
+
+    /** JSON of the overrides in use, to tell whether a fresh set differs. */
+    var venueTextsInUse = '{}';
+
+    /** Keeps the entries we know, as trimmed text, in a fixed key order. */
+    function cleanVenueTexts(raw) {
+        var clean = {};
+        if (!raw || typeof raw !== 'object') return clean;
+        Object.keys(DEFAULT_TEXT).forEach(function (key) {
+            var value = raw[key];
+            if (typeof value !== 'string' || !value.trim()) return;
+            clean[key] = value.slice(0, VENUE_TEXT_MAX_LENGTH);
+        });
+        return clean;
+    }
+
+    /** Puts the defaults back, then lays the venue's own texts over them. */
+    function applyVenueTexts(overrides) {
+        Object.keys(DEFAULT_TEXT).forEach(function (key) {
+            var value = Object.prototype.hasOwnProperty.call(overrides, key) ? overrides[key] : DEFAULT_TEXT[key];
+            var dot = key.indexOf('.');
+            if (dot === -1) TEXT[key] = value;
+            else TEXT[key.slice(0, dot)][key.slice(dot + 1)] = value;
+        });
+        venueTextsInUse = JSON.stringify(overrides);
+    }
+
+    /**
+     * Before the first paint: use the texts we saw on the last visit, so the
+     * page comes up in the venue's own words at once. runTimegemFlow() checks
+     * them against the venue afterwards.
+     */
+    function applyCachedVenueTexts() {
+        var venueId = getVenueIdFromQueue();
+        if (!venueId) return;
+        try {
+            var raw = localStorage.getItem(VENUE_TEXTS_PREFIX + venueId);
+            if (raw) applyVenueTexts(cleanVenueTexts(JSON.parse(raw)));
+        } catch (e) {}
+    }
+
+    /**
+     * The venue row has arrived. If its texts differ from what is on screen
+     * (first visit, or the venue just edited them), store them and repaint.
+     */
+    function syncVenueTexts(venueId, venue) {
+        if (!venue) return; // request failed: keep what we have
+        var overrides = cleanVenueTexts(venue.widget_texts);
+        var json = JSON.stringify(overrides);
+        try {
+            if (json === '{}') localStorage.removeItem(VENUE_TEXTS_PREFIX + venueId);
+            else localStorage.setItem(VENUE_TEXTS_PREFIX + venueId, json);
+        } catch (e) {}
+        if (json === venueTextsInUse) return;
+
+        // The stale dot removes its tooltip by matching the old text.
+        syncNavCtaStaleDot(false);
+        applyVenueTexts(overrides);
+        repaintTexts();
+    }
+
+    /**
+     * Rebuilds what run() painted before the venue's texts were known. The
+     * badges and gems are not here: they are only rendered after this.
+     */
+    function repaintTexts() {
+        var hasId = !!getTimegemId();
+        syncNavCtaLabel(hasId);
+
+        var blocks = document.querySelectorAll('section.' + BLOCK_CLASS);
+        Array.prototype.forEach.call(blocks, function (el) {
+            if (el.parentNode) el.parentNode.removeChild(el);
+        });
+        renderAgendaBlock(hasId);
+
+        var page = document.getElementById(PROFILE_PAGE_ID);
+        if (page && page.parentNode) {
+            page.parentNode.removeChild(page);
+            renderProfilePage(hasId);
+            syncLikesFlag();
+        }
+
+        var dialog = document.getElementById(DIALOG_ID);
+        if (dialog) {
+            var close = dialog.querySelector('.timegem-ven-dialog-close');
+            if (close) close.setAttribute('aria-label', TEXT.dialogClose);
+            if (dialog.open) renderDialogBody(hasId);
+        }
     }
 
     var STYLESHEET_URL = 'https://cdn.timegem.nl/tg__main.css';
@@ -783,7 +903,12 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
             : fetchVenueEvents(venueId);
 
         Promise.all([
-            fetchVenue(venueId),
+            // Texts are settled as soon as the venue is in, without waiting for
+            // the (much larger) events payload.
+            fetchVenue(venueId).then(function (venue) {
+                syncVenueTexts(venueId, venue);
+                return venue;
+            }),
             eventsRequest
         ]).then(function (results) {
             var venue = results[0];
@@ -837,8 +962,8 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
             '</svg>'
     };
     var CONNECT_PROVIDERS = [
-        { dsp: 'spotify', label: TEXT.connectSpotify },
-        { dsp: 'apple', label: TEXT.connectApple }
+        { dsp: 'spotify', label: 'connectSpotify' },
+        { dsp: 'apple', label: 'connectApple' }
     ];
 
     /** One connect button, styled like the onboarding .spotify-connect-btn (icon + label). */
@@ -847,7 +972,7 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
         link.className = 'timegem-ven-connect is-' + provider.dsp;
         link.href = buildConnectUrl(provider.dsp);
         link.innerHTML = (CONNECT_ICONS[provider.dsp] || '') + '<span></span>';
-        setText(link.querySelector('span'), provider.label);
+        setText(link.querySelector('span'), TEXT[provider.label]);
         return link;
     }
     var profileCache = {};
@@ -976,9 +1101,9 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
      * Forgets the visitor on this device. Their Spotify data stays in
      * spotify_profiles_ven — reconnecting brings the same id back.
      *
-     * Reloading afterwards is deliberate: badges, the gems block and the nav
-     * label are all already rendered, and a reload resets every one of them
-     * without us having to unpick each by hand.
+     * Loading a page afterwards is deliberate: badges, the gems block and the
+     * nav label are all already rendered, and a fresh page resets every one of
+     * them without us having to unpick each by hand.
      */
     function disconnectTimegem() {
         try {
@@ -987,17 +1112,11 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
         } catch (e) {}
         cacheClear();
 
-        try {
-            var here = new URL(window.location.href);
-            if (here.searchParams.has('timegem_id')) {
-                // Otherwise the id in the URL is read straight back on reload.
-                here.searchParams.delete('timegem_id');
-                window.location.replace(here.toString());
-                return;
-            }
-        } catch (e) {}
-
-        window.location.reload();
+        // Always on to the site's home page: the profile pages have nothing
+        // to show a visitor who is no longer connected. The bare path keeps
+        // a staging visitor on staging, and drops any ?timegem_id= that
+        // would otherwise be read straight back.
+        window.location.replace('/');
     }
 
     /** textContent everywhere — artist and track names come from Spotify, not from us. */
@@ -1397,6 +1516,34 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
 
     function homeGemsBody() {
         return document.querySelector('[' + GEMS_BODY_ATTR + ']');
+    }
+
+    /**
+     * Loading state of the gems list: three bolts lighting up one after the
+     * other, with the text underneath. The bolts are decoration; the text is
+     * what a screen reader announces.
+     */
+    function renderHomeGemsLoading(text) {
+        var body = homeGemsBody();
+        if (!body) return;
+        body.innerHTML = '';
+
+        var loader = document.createElement('div');
+        loader.className = 'timegem-ven-loader';
+        loader.setAttribute('role', 'status');
+
+        var bolts = document.createElement('span');
+        bolts.className = 'timegem-ven-loader__bolts';
+        bolts.setAttribute('aria-hidden', 'true');
+        for (var i = 0; i < 3; i++) bolts.insertAdjacentHTML('beforeend', MATCH_ICON_SVG);
+        loader.appendChild(bolts);
+
+        var line = document.createElement('p');
+        line.className = 'timegem-ven-loader__text';
+        setText(line, text);
+        loader.appendChild(line);
+
+        body.appendChild(loader);
     }
 
     function renderHomeGemsMessage(text) {
@@ -2140,6 +2287,8 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
     }
 
     var PROFILE_PAGE_ID = 'timegem-ven-profile-page';
+    var profileSelectPanel = null;
+    var profilePopstateBound = false;
 
     function profileIdentity() {
         var page = document.getElementById(PROFILE_PAGE_ID);
@@ -2147,9 +2296,9 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
     }
 
     var PROFILE_NAV = [
-        { id: 'recommendations', label: TEXT.navRecommendations, slug: 'my-recommendations' },
-        { id: 'settings', label: TEXT.navSettings, slug: 'my-settings' },
-        { id: 'about', label: TEXT.navAbout, slug: 'about', aliases: ['my-about'] }
+        { id: 'recommendations', label: 'navRecommendations', slug: 'my-recommendations' },
+        { id: 'settings', label: 'navSettings', slug: 'my-settings' },
+        { id: 'about', label: 'navAbout', slug: 'about', aliases: ['my-about'] }
     ];
 
     function profileNavSlugMatches(item, slug) {
@@ -2227,18 +2376,45 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
         slot.appendChild(list);
     }
 
+    /**
+     * What the profile pages show a visitor we do not know (no timegem_id):
+     * the same white card as My settings, with one button that opens the
+     * connect dialog.
+     */
+    function appendSignedOutCard(parent) {
+        var wrap = document.createElement('div');
+        wrap.className = 'timegem-ven-refresh timegem-ven-signed-out';
+
+        var title = document.createElement('h3');
+        setText(title, TEXT.signedOutTitle);
+        wrap.appendChild(title);
+
+        var text = document.createElement('p');
+        setText(text, TEXT.signedOutText);
+        wrap.appendChild(text);
+
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'timegem-ven-refresh__button';
+        setText(button, TEXT.signedOutButton);
+        button.addEventListener('click', openDialog);
+        wrap.appendChild(button);
+
+        parent.appendChild(wrap);
+        return wrap;
+    }
+
     function renderProfileSettings(slot, hasId) {
         var title = document.createElement('h2');
         setText(title, TEXT.settingsTitle);
         slot.appendChild(title);
 
-        var intro = document.createElement('p');
         if (!hasId) {
-            setText(intro, TEXT.settingsSignedOut);
-            slot.appendChild(intro);
-            appendConnectChoices(slot);
+            appendSignedOutCard(slot);
             return;
         }
+
+        var intro = document.createElement('p');
 
         intro.className = 'timegem-ven-settings-intro';
         fillSettingsConnectedIntro(intro);
@@ -2316,7 +2492,7 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
                     var slot = profileIdentity();
                     if (slot) renderProfile(slot, result.data, { disconnect: false, featured: true });
 
-                    renderHomeGemsMessage(TEXT.gemsUpdating);
+                    renderHomeGemsLoading(TEXT.gemsUpdating);
                     applyRecommendations(timegemId, venueId);
 
                     var when = new Date();
@@ -2561,7 +2737,7 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
             tab.id = 'timegem-ven-tab-' + item.id;
             tab.setAttribute('role', 'tab');
             tab.setAttribute('aria-controls', panel.id);
-            setText(tab, item.label);
+            setText(tab, TEXT[item.label]);
             panel.setAttribute('aria-labelledby', tab.id);
             nav.appendChild(tab);
             tabs.push(tab);
@@ -2636,10 +2812,15 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
         mount.appendChild(page);
         selectPanel(profilePanelFromPath());
 
-        window.addEventListener('popstate', function () {
-            if (!isProfilePage() || !document.getElementById(PROFILE_PAGE_ID)) return;
-            selectPanel(profilePanelFromPath());
-        });
+        // One listener, however often the page is rebuilt (see repaintTexts).
+        profileSelectPanel = selectPanel;
+        if (!profilePopstateBound) {
+            profilePopstateBound = true;
+            window.addEventListener('popstate', function () {
+                if (!isProfilePage() || !document.getElementById(PROFILE_PAGE_ID)) return;
+                profileSelectPanel(profilePanelFromPath());
+            });
+        }
 
         if (!hasId) {
             if (panels.profile) {
@@ -2647,7 +2828,11 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
                 setText(signedOut, TEXT.profileSignedOut);
                 panels.profile.appendChild(signedOut);
             }
-            renderHomeGemsMessage(TEXT.gemsSignedOut);
+            var gems = homeGemsBody();
+            if (gems) {
+                gems.innerHTML = '';
+                appendSignedOutCard(gems);
+            }
             return;
         }
 
@@ -2657,7 +2842,7 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
             setText(loading, TEXT.profileLoading);
             panels.profile.appendChild(loading);
         }
-        renderHomeGemsMessage(TEXT.gemsLoading);
+        renderHomeGemsLoading(TEXT.gemsLoading);
 
         var timegemId = getTimegemId();
         var cached = profileCache[timegemId];
@@ -2793,6 +2978,8 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
 
     // Before anything else is built: if we are leaving, don't paint this page.
     if (redirectToProfileAfterConnect()) return;
+
+    applyCachedVenueTexts();
 
     // Set the flag before waiting on the DOM: <html> already exists, so the hide
     // rule can apply the moment the stylesheet lands.
