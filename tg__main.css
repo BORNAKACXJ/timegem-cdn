@@ -743,9 +743,12 @@ nav .button-cta {
 .timegem-ven-gem:first-child {
     border-top: 0;
 }
-.timegem-ven-gem:hover {
-background: red;
-color: #fff;
+/* The red hover is for desktop only: on a phone it sticks after a tap. */
+@media (min-width: 641px) {
+    .timegem-ven-gem:hover {
+        background: red;
+        color: #fff;
+    }
 }
 
 
@@ -787,10 +790,14 @@ opacity:0.7;
 }
 .timegem-ven-gem__name:hover {
     text-decoration: none;
-    color:#FFF;
 }
-     .timegem-ven-gem:hover .timegem-ven-symbols {
-    color:black;
+@media (min-width: 641px) {
+    .timegem-ven-gem__name:hover {
+        color: #fff;
+    }
+    .timegem-ven-gem:hover .timegem-ven-symbols {
+        color: black;
+    }
 }
 
 
@@ -812,16 +819,17 @@ opacity:0.7;
     white-space: nowrap;
     transition:none;
 }
-.timegem-ven-gem__tickets:hover,
 .timegem-ven-gem__tickets:focus-visible {
     background: red;
     color: #fff;
-    
 }
+@media (min-width: 641px) {
+    .timegem-ven-gem__tickets:hover,
     .timegem-ven-gem:hover .timegem-ven-gem__tickets {
-    background: red;
-    color: #fff;
+        background: red;
+        color: #fff;
     }
+}
 
 .timegem-ven-gem__unlike {
     position: relative;
@@ -938,10 +946,55 @@ width: max-content;
     background-color: rgba(0, 0, 0, 0.55);
     background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0, rgba(173, 255, 47, 0.28) 50%, rgba(255, 255, 255, 0) 100%);
 }
+/* Loading the gems: three bolts lighting up one after the other. */
+@keyframes timegem-ven-bolt {
+    0%, 60%, 100% { opacity: .2; transform: translateY(0) scale(1); }
+    30% { opacity: 1; transform: translateY(-6px) scale(1.12); }
+}
+.timegem-ven-loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 40px 16px;
+    text-align: center;
+}
+.timegem-ven-loader__bolts {
+    display: flex;
+    gap: 6px;
+    font-size: 26px;
+    line-height: 1;
+}
+.timegem-ven-loader__bolts .timegem-ven-icon {
+    opacity: .2;
+    animation: timegem-ven-bolt 1.2s ease-in-out infinite;
+}
+.timegem-ven-loader__bolts .timegem-ven-icon:nth-child(2) {
+    animation-delay: .18s;
+}
+.timegem-ven-loader__bolts .timegem-ven-icon:nth-child(3) {
+    animation-delay: .36s;
+}
+.timegem-ven-loader__text {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    text-transform: none;
+    opacity: .7;
+}
 @media (prefers-reduced-motion: reduce) {
     .timegem-ven-skeleton {
         animation: none;
     }
+    /* No movement: the bolts just fade in and out together. */
+    .timegem-ven-loader__bolts .timegem-ven-icon {
+        animation: timegem-ven-shimmer-fade 2s ease-in-out infinite;
+        animation-delay: 0s !important;
+    }
+}
+@keyframes timegem-ven-shimmer-fade {
+    0%, 100% { opacity: .3; }
+    50% { opacity: .9; }
 }
 html[data-timegem-has-id] .cta-discover {
     display: none !important;
@@ -1180,6 +1233,7 @@ html[data-timegem-likes="0"] a[href*="/my-likes"] {
     .timegem-ven-gem__name {
         grid-area: name;
         font-size: 26px;
+        line-height: .8;
         overflow-wrap: anywhere;
     }
     .timegem-ven-gem__date {
