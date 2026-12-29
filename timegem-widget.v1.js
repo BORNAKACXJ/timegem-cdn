@@ -34,6 +34,8 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
         connectConsentAbove: 'Door op de koppeling te klikken kun je je timetable personaliseren. ' +
             'Om deze persoonlijke timetable mogelijk te maken slaan we je gegevens op, volgens onze {link}.',
         connectConsentAboveLink: 'Privacy Policy',
+        // Where that link goes: the venue's own privacy page. Empty: PRIVACY_POLICY_URL.
+        connectConsentAboveUrl: '',
         connectConsentBelow: 'Tenfold is de partner van Onder de Radar voor de persoonlijke timetable. ' +
             'Tenfold verwerkt persoonsgegevens namens de festivalorganisator. ' +
             'Door verder te gaan, ga je akkoord met de {link} van Tenfold.',
@@ -1309,7 +1311,7 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
             return;
         }
 
-        body.appendChild(buildConsentText(TEXT.connectConsentAbove, TEXT.connectConsentAboveLink, PRIVACY_POLICY_URL));
+        body.appendChild(buildConsentText(TEXT.connectConsentAbove, TEXT.connectConsentAboveLink, safeLinkUrl(TEXT.connectConsentAboveUrl) || PRIVACY_POLICY_URL));
 
         var choices = document.createElement('div');
         choices.className = 'timegem-ven-connect-choices';
@@ -1324,6 +1326,12 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
     }
 
     /** Fineprint paragraph; the {link} placeholder becomes an anchor to `url`. */
+    /** A web address a venue typed in: only http(s) is used, anything else counts as empty. */
+    function safeLinkUrl(url) {
+        var value = typeof url === 'string' ? url.trim() : '';
+        return /^https?:\/\/[^\s]+$/i.test(value) ? value : '';
+    }
+
     function buildConsentText(template, linkLabel, url) {
         var p = document.createElement('p');
         p.className = 'timegem-ven-fineprint timegem-ven-consent';
