@@ -202,6 +202,10 @@ margin-right: -4px;
 }
 
 /* Connect state: Rotown onboarding .step__wrapper look */
+/* Wider than the other states, so the text wraps less and the connect buttons stay in view. */
+.timegem-ven-dialog.is-connect {
+    max-width: 720px;
+}
 .timegem-ven-dialog.is-connect .timegem-ven-dialog-inner {
     padding: 40px 40px 80px;
     color: #000;
@@ -225,6 +229,7 @@ margin-right: -4px;
     z-index: 0;
 }
 .timegem-ven-dialog.is-connect .timegem-ven-dialog-body {
+    max-height: calc(100vh - 180px);
     position: relative;
     z-index: 1;
 }
