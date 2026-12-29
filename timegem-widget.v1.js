@@ -948,9 +948,15 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
     var ORIGINAL_HREF_ATTR = 'data-timegem-href';
     var BLOCK_CLASS = 'timegem-ven-block';
     var CONNECT_PORTAL_URL = 'https://my.personaltimetable.com/';
-    // TODO: replace with the real legal document URLs.
+    // Used until the venue fills in its own privacy page under Settings > Content.
     var PRIVACY_POLICY_URL = '#';
-    var EULA_URL = '#';
+    // The public EULA page of the venues dashboard, one per venue: /eula/<venue id or slug>.
+    var EULA_BASE_URL = 'https://venues.timegem.nl/eula/';
+
+    function eulaUrl() {
+        var venueId = getVenueIdFromQueue();
+        return venueId ? EULA_BASE_URL + encodeURIComponent(venueId) : '#';
+    }
     // dsp values the portal understands ('spotify' | 'apple'). A provider the
     // venue has not enabled in connect_providers lands on the normal picker.
     var CONNECT_ICONS = {
@@ -1322,16 +1328,16 @@ var TIMEGEM_API_BASE = 'https://api.timegem.nl';
 
         body.appendChild(choices);
 
-        body.appendChild(buildConsentText(TEXT.connectConsentBelow, TEXT.connectConsentBelowLink, EULA_URL));
+        body.appendChild(buildConsentText(TEXT.connectConsentBelow, TEXT.connectConsentBelowLink, eulaUrl()));
     }
 
-    /** Fineprint paragraph; the {link} placeholder becomes an anchor to `url`. */
     /** A web address a venue typed in: only http(s) is used, anything else counts as empty. */
     function safeLinkUrl(url) {
         var value = typeof url === 'string' ? url.trim() : '';
         return /^https?:\/\/[^\s]+$/i.test(value) ? value : '';
     }
 
+    /** Fineprint paragraph; the {link} placeholder becomes an anchor to `url`. */
     function buildConsentText(template, linkLabel, url) {
         var p = document.createElement('p');
         p.className = 'timegem-ven-fineprint timegem-ven-consent';
